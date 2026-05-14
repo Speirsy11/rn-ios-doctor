@@ -1,0 +1,26 @@
+{
+  "name": "rn-ios-doctor",
+  "version": "0.1.0",
+  "description": "Local React Native / Expo iOS build diagnostics for Xcode 26-era failures.",
+  "type": "module",
+  "bin": {
+    "rn-ios-doctor": "./bin/rn-ios-doctor.js"
+  },
+  "scripts": {
+    "doctor": "node ./bin/rn-ios-doctor.js",
+    "check": "node --check ./bin/rn-ios-doctor.js",
+    "test:local": "node ./bin/rn-ios-doctor.js ~/Developer/rn-playground && node ./bin/rn-ios-doctor.js ~/Developer/budget-buddy/apps/mobile"
+  },
+  "keywords": [
+    "react-native",
+    "expo",
+    "xcode",
+    "ios",
+    "cocoapods",
+    "diagnostics"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}
