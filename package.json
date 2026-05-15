@@ -6,10 +6,17 @@
   "bin": {
     "rn-ios-doctor": "./bin/rn-ios-doctor.js"
   },
+  "files": [
+    "bin/",
+    "docs/support-bundle-guide.md",
+    "docs/xcode-26-rescue-guide.md",
+    "README.md"
+  ],
   "scripts": {
     "doctor": "node ./bin/rn-ios-doctor.js",
     "check": "node --check ./bin/rn-ios-doctor.js",
-    "test:local": "node ./bin/rn-ios-doctor.js ~/Developer/rn-playground && node ./bin/rn-ios-doctor.js ~/Developer/budget-buddy/apps/mobile"
+    "test:local": "node ./bin/rn-ios-doctor.js ~/Developer/rn-playground && node ./bin/rn-ios-doctor.js ~/Developer/budget-buddy/apps/mobile",
+    "test": "node --test"
   },
   "keywords": [
     "react-native",
@@ -17,10 +24,21 @@
     "xcode",
     "ios",
     "cocoapods",
-    "diagnostics"
+    "diagnostics",
+    "cli",
+    "support",
+    "troubleshooting"
   ],
   "license": "MIT",
   "engines": {
     "node": ">=20"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Speirsy11/rn-ios-doctor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Speirsy11/rn-ios-doctor/issues"
+  },
+  "homepage": "https://github.com/Speirsy11/rn-ios-doctor#readme"
 }

@@ -73,14 +73,14 @@ Regenerate or replace invalid placeholder files.
 
 Flags like `LOCAL_SIMULATOR_BYPASS_AUTH=1` are useful for simulator demos, but they must not ship. Keep them in local `.env` files and review before commit/deploy.
 
-## Known-good commands from Charlie's Mac mini
+## Example commands for a clean local run
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
 pnpm install
-pnpm --filter @finance/mobile ios
+pnpm ios
 ```
 
 ## What `rn-ios-doctor` does not do

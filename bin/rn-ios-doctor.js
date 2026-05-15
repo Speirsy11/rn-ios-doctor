@@ -1,10 +1,31 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const cwdArg = process.argv[2] || process.cwd();
+function parseArgs(argv) {
+  const parsed = { format: 'text', pathArg: null, output: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--json') parsed.format = 'json';
+    else if (arg === '--markdown' || arg === '--md' || arg === '--support-bundle') parsed.format = 'markdown';
+    else if (arg === '--output' || arg === '-o') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) parsed.error = '--output requires a file path';
+      else {
+        parsed.output = value;
+        i += 1;
+      }
+    } else if (arg === '--help' || arg === '-h') parsed.help = true;
+    else if (!parsed.pathArg) parsed.pathArg = arg;
+    else parsed.extra = [...(parsed.extra || []), arg];
+  }
+  return parsed;
+}
+
+const options = parseArgs(process.argv.slice(2));
+const cwdArg = options.pathArg || process.cwd();
 const projectRoot = path.resolve(cwdArg.replace(/^~/, os.homedir()));
 
 const results = [];
@@ -138,9 +159,62 @@ function checkToolchain() {
   }
 }
 
-function printReport() {
+function sortedResults() {
   const order = { FAIL: 0, WARN: 1, OK: 2, INFO: 3 };
-  const sorted = [...results].sort((a, b) => order[a.severity] - order[b.severity]);
+  return [...results].sort((a, b) => order[a.severity] - order[b.severity]);
+}
+
+function summarize(items = results) {
+  return items.reduce((acc, r) => (acc[r.severity] = (acc[r.severity] || 0) + 1, acc), {});
+}
+
+function exitCodeFor(counts) {
+  return counts.FAIL ? 2 : counts.WARN ? 1 : 0;
+}
+
+function redact(value) {
+  if (typeof value !== 'string') return value;
+  let safe = value;
+  if (projectRoot) safe = safe.split(projectRoot).join('<project>');
+  const home = os.homedir();
+  if (home && home !== '/') safe = safe.split(home).join('~');
+  return safe;
+}
+
+function safeResult(r) {
+  return {
+    severity: r.severity,
+    title: r.title,
+    detail: redact(r.detail),
+    fix: redact(r.fix),
+  };
+}
+
+function reportPayload() {
+  const sorted = sortedResults().map(safeResult);
+  const counts = summarize(sorted);
+  return {
+    tool: 'rn-ios-doctor',
+    project: '<project>',
+    projectPathRedacted: redact(projectRoot),
+    host: {
+      platform: os.platform(),
+      release: os.release(),
+      arch: os.arch(),
+    },
+    summary: {
+      fail: counts.FAIL || 0,
+      warn: counts.WARN || 0,
+      ok: counts.OK || 0,
+      info: counts.INFO || 0,
+    },
+    exitCode: exitCodeFor(counts),
+    results: sorted,
+  };
+}
+
+function printTextReport() {
+  const sorted = sortedResults();
   console.log(`rn-ios-doctor report`);
   console.log(`Project: ${projectRoot}`);
   console.log(`Host: ${os.platform()} ${os.release()} ${os.arch()}`);
@@ -151,12 +225,83 @@ function printReport() {
     if (r.fix) console.log(indent(`Fix: ${r.fix}`));
     console.log('');
   }
-  const counts = results.reduce((acc, r) => (acc[r.severity] = (acc[r.severity] || 0) + 1, acc), {});
+  const counts = summarize(sorted);
   console.log(`Summary: ${counts.FAIL || 0} fail, ${counts.WARN || 0} warn, ${counts.OK || 0} ok, ${counts.INFO || 0} info`);
-  process.exitCode = counts.FAIL ? 2 : counts.WARN ? 1 : 0;
+  process.exitCode = exitCodeFor(counts);
 }
+
+function jsonReport() {
+  return JSON.stringify(reportPayload(), null, 2);
+}
+
+function markdownReport() {
+  const payload = reportPayload();
+  const lines = [
+    '# rn-ios-doctor report',
+    '',
+    `- Project: ${payload.project}`,
+    `- Host: ${payload.host.platform} ${payload.host.release} ${payload.host.arch}`,
+    `- Summary: ${payload.summary.fail} fail, ${payload.summary.warn} warn, ${payload.summary.ok} ok, ${payload.summary.info} info`,
+    '',
+  ];
+  for (const r of payload.results) {
+    lines.push(`## [${r.severity}] ${r.title}`);
+    if (r.detail) lines.push('', indent(r.detail));
+    if (r.fix) lines.push('', indent(`Fix: ${r.fix}`));
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+function writeOrPrint(content) {
+  if (!options.output) {
+    console.log(content);
+    return;
+  }
+  const target = path.resolve(options.output.replace(/^~/, os.homedir()));
+  try {
+    writeFileSync(target, `${content}\n`, { encoding: 'utf8', flag: 'wx' });
+    console.error(`Wrote rn-ios-doctor report to ${target}`);
+  } catch (err) {
+    if (err?.code === 'EEXIST') {
+      console.error(`Refusing to overwrite existing output file: ${target}`);
+      process.exitCode = 64;
+      process.exit();
+    }
+    throw err;
+  }
+}
+
+function printJsonReport() {
+  const payload = reportPayload();
+  writeOrPrint(jsonReport());
+  process.exitCode = payload.exitCode;
+}
+
+function printMarkdownReport() {
+  const payload = reportPayload();
+  writeOrPrint(markdownReport());
+  process.exitCode = payload.exitCode;
+}
+
+function printHelp() {
+  console.log(`Usage: rn-ios-doctor [--json|--markdown|--support-bundle] [--output file] [project-path]\n\nOptions:\n  --json            Print a redacted JSON support bundle.\n  --markdown, --md  Print a redacted Markdown support bundle.\n  --support-bundle  Alias for --markdown; best for pasting into support requests.\n  --output, -o      Write JSON/Markdown support output to a new file; refuses to overwrite.\n  -h, --help        Show this help.`);
+}
+
 const indent = (s) => String(s).split('\n').map(line => `  ${line}`).join('\n');
 
-checkToolchain();
-checkProject();
-printReport();
+if (options.help) {
+  printHelp();
+} else if (options.error) {
+  console.error(options.error);
+  process.exitCode = 64;
+} else if (options.output && options.format === 'text') {
+  console.error('--output is only supported with --json, --markdown, or --support-bundle');
+  process.exitCode = 64;
+} else {
+  checkToolchain();
+  checkProject();
+  if (options.format === 'json') printJsonReport();
+  else if (options.format === 'markdown') printMarkdownReport();
+  else printTextReport();
+}

@@ -1,0 +1,7 @@
+{
+  "name": "minimal-rn-fixture",
+  "private": true,
+  "dependencies": {
+    "react-native": "0.80.0"
+  }
+}
